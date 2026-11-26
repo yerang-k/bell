@@ -678,6 +678,7 @@
     <button class="btn btn-secondary" onclick="resetCurrentProfile()"><i data-lucide="rotate-ccw"></i> 기본값 초기화</button>
     <button class="btn btn-secondary" onclick="exportJSON()"><i data-lucide="download"></i> 파일 저장</button>
     <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()"><i data-lucide="upload"></i> 불러오기</button>
+    <button class="btn btn-secondary" onclick="copyShareLink()"><i data-lucide="share-2"></i> 설정 링크 복사</button>
     <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importJSON(event)">
   </div>
 
@@ -931,16 +932,24 @@
     /* ==============================================================================
        1. 내장 학교 차임벨 합성 엔진 (Web Audio API)
        ============================================================================== */
+    const BASE_SOUND_DIR = (function() {
+      if (location.protocol === "file:") return "./custom_sounds/";
+      const p = location.pathname;
+      if (p.endsWith("/")) return p + "custom_sounds/";
+      if (p.endsWith(".html")) return p.replace(/[^/]+$/, "") + "custom_sounds/";
+      return p + "/custom_sounds/";
+    })();
+
     let audioCtx = null;
     let currentAudioSource = null;
     let customAudios = {
       "custom:002.수업시작.mp3": {
         name: "002.수업시작.mp3",
-        url: "./custom_sounds/002.수업시작.mp3"
+        url: BASE_SOUND_DIR + "002.수업시작.mp3"
       },
       "custom:003.수업끝.mp3": {
         name: "003.수업끝.mp3",
-        url: "./custom_sounds/003.수업끝.mp3"
+        url: BASE_SOUND_DIR + "003.수업끝.mp3"
       }
     };
 
@@ -1148,16 +1157,31 @@
       "단축수업 (35분 수업 / 10분 휴식 / 6교시)": () => buildSchedule("09:00", 35, 10, 6, 4, 50, true, false),
     };
 
+    const CONFIG_VERSION = 2;
+
     let config = {
+      version: CONFIG_VERSION,
       activeProfile: "고등학교 표준 (50분 수업 / 10분 휴식 / 7교시)",
       profiles: {}
     };
 
     function loadConfig() {
+      let needSave = false;
       try {
         const saved = localStorage.getItem("school_bell_web_cfg");
-        if (saved) config = JSON.parse(saved);
-      } catch(e) {}
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.version === CONFIG_VERSION) {
+            config = parsed;
+          } else {
+            needSave = true;
+          }
+        } else {
+          needSave = true;
+        }
+      } catch(e) { needSave = true; }
+
+      config.version = CONFIG_VERSION;
       if (!config.profiles) config.profiles = {};
       Object.keys(PRESETS).forEach(k => {
         if (!config.profiles[k]) config.profiles[k] = PRESETS[k]();
@@ -1165,20 +1189,64 @@
       if (!config.profiles[config.activeProfile]) {
         config.activeProfile = "고등학교 표준 (50분 수업 / 10분 휴식 / 7교시)";
       }
+
+      // URL 공유 링크(#data=...)가 포함된 경우 즉시 적용
+      try {
+        if (location.hash && location.hash.startsWith("#data=")) {
+          const b64 = location.hash.slice(6);
+          const jsonStr = decodeURIComponent(escape(atob(b64)));
+          const sharedList = JSON.parse(jsonStr);
+          if (Array.isArray(sharedList) && sharedList.length > 0) {
+            config.profiles[config.activeProfile] = sharedList;
+            needSave = true;
+            history.replaceState(null, "", location.pathname + location.search);
+            setTimeout(() => showToast("공유된 시간표 설정을 불러왔습니다!"), 300);
+          }
+        }
+      } catch(e) {}
+
       try {
         const savedAudio = localStorage.getItem("school_bell_custom_audios");
         if (savedAudio) {
           const parsed = JSON.parse(savedAudio);
-          Object.assign(customAudios, parsed);
+          Object.keys(parsed).forEach(k => {
+            // 기존 기본 음원은 최신 BASE_SOUND_DIR 경로 유지
+            if (parsed[k] && (parsed[k].dataUrl || !customAudios[k])) {
+              customAudios[k] = parsed[k];
+            }
+          });
         }
       } catch(e) {}
+
+      const selProf = document.getElementById('selProfile');
+      if (selProf) selProf.value = config.activeProfile;
+
+      if (needSave) saveConfig();
     }
 
     function saveConfig() {
       try {
+        config.version = CONFIG_VERSION;
         localStorage.setItem("school_bell_web_cfg", JSON.stringify(config));
         localStorage.setItem("school_bell_custom_audios", JSON.stringify(customAudios));
       } catch(e) {}
+    }
+
+    function onCatChange() {
+      const cat = document.getElementById('inpCat').value;
+      const melSel = document.getElementById('inpMelody');
+      if (!melSel) return;
+      if (cat === "수업 시작") {
+        melSel.value = customAudios["custom:002.수업시작.mp3"] ? "custom:002.수업시작.mp3" : "class_start";
+      } else if (cat === "수업 종료") {
+        melSel.value = customAudios["custom:003.수업끝.mp3"] ? "custom:003.수업끝.mp3" : "class_end";
+      } else if (cat === "예비종") {
+        melSel.value = "prep_chime";
+      } else if (cat === "점심시간") {
+        melSel.value = "lunch_bell";
+      } else if (cat === "조·종례") {
+        melSel.value = "school_song";
+      }
     }
 
     function currentSchedule() {
