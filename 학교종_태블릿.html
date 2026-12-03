@@ -660,6 +660,7 @@
       <div style="display:flex; gap:8px;">
         <button class="btn btn-primary" onclick="ringManualNow()"><i data-lucide="bell"></i> 지금 종 울리기 (수동)</button>
         <button class="btn btn-danger" onclick="stopAllAudio()"><i data-lucide="square"></i> 소리 멈춤</button>
+        <button class="btn btn-secondary" onclick="openHelpdesk()" title="앱 도우미 챗봇 페이지를 새 탭으로 엽니다 (누를 때만 열립니다)"><i data-lucide="message-circle"></i> 도움말·문의</button>
       </div>
     </div>
   </header>
@@ -929,6 +930,12 @@
   </div>
 
   <script>
+    /* 도움말·문의: 누를 때만 앱 도우미 챗봇 페이지를 새 탭으로 엽니다 (시간표·설정 등 데이터는 전달하지 않음) */
+    const HELPDESK_URL = "https://yerang-k.github.io/app-helpdesk/?app=yerang-k/bell";
+    function openHelpdesk() {
+      window.open(HELPDESK_URL, "_blank", "noopener");
+    }
+
     /* ==============================================================================
        1. 내장 학교 차임벨 합성 엔진 (Web Audio API)
        ============================================================================== */

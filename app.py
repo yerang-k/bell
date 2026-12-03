@@ -50,6 +50,8 @@ except Exception:
     pass
 
 VERSION = "1.2 (일괄 벨소리 설정)"
+# 도움말·문의 (앱 도우미 챗봇 페이지) — 버튼을 누를 때만 기본 브라우저로 엽니다.
+HELPDESK_URL = "https://yerang-k.github.io/app-helpdesk/?app=yerang-k/bell"
 
 if getattr(sys, "frozen", False):
     HERE = os.path.dirname(sys.executable)
@@ -823,6 +825,21 @@ class SchoolBellApp:
             cursor="hand2",
         ).pack(side="left")
 
+        tk.Button(
+            manual_row,
+            text="도움말·문의",
+            command=self.open_helpdesk,
+            font=("맑은 고딕", 9),
+            bg="#475569",
+            fg="white",
+            activebackground="#334155",
+            activeforeground="white",
+            relief="flat",
+            padx=10,
+            pady=4,
+            cursor="hand2",
+        ).pack(side="left", padx=(6, 0))
+
         # 2) 프리셋 / 프로필 선택 바
         preset_bar = tk.Frame(self.root, bg="#eef3f9", padx=18, pady=10)
         preset_bar.pack(fill="x")
@@ -1244,11 +1261,6 @@ class SchoolBellApp:
             pady=4,
             cursor="hand2",
         ).pack(fill="x", pady=(0, 2))
-            relief="solid",
-            bd=1,
-            pady=4,
-            cursor="hand2",
-        ).pack(fill="x", pady=(0, 2))
 
         # 하단 상태바
         self.status_bar = tk.Label(
@@ -1407,6 +1419,14 @@ class SchoolBellApp:
             f"'{fname}' 음원이 성공적으로 등록되었습니다!\n우측 [선택한 소리 미리듣기]로 바로 들어보실 수 있습니다.",
             parent=self.root,
         )
+
+    def open_helpdesk(self):
+        """앱 도우미(도움말·문의) 페이지를 기본 브라우저로 엽니다. 인터넷이 없으면 브라우저에 오프라인 안내가 뜰 뿐 타종에는 영향이 없습니다."""
+        try:
+            import webbrowser
+            webbrowser.open(HELPDESK_URL)
+        except Exception as e:
+            messagebox.showerror("도움말 열기 실패", f"브라우저를 열지 못했습니다:\n{e}\n\n주소: {HELPDESK_URL}", parent=self.root)
 
     def open_custom_sounds_folder(self):
         """custom_sounds 폴더를 윈도우 파일 탐색기로 엽니다."""
