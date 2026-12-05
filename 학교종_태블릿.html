@@ -10,7 +10,7 @@
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   
   <!-- Lucide Icons CDN -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@1.77.0/dist/umd/lucide.min.js"></script>
 
   <style>
     /* ==========================================================================
@@ -1202,8 +1202,8 @@
         if (location.hash && location.hash.startsWith("#data=")) {
           const b64 = location.hash.slice(6);
           const jsonStr = decodeURIComponent(escape(atob(b64)));
-          const sharedList = JSON.parse(jsonStr);
-          if (Array.isArray(sharedList) && sharedList.length > 0) {
+          const sharedList = sanitizeSharedSchedule(JSON.parse(jsonStr));
+          if (sharedList.length > 0) {
             config.profiles[config.activeProfile] = sharedList;
             needSave = true;
             history.replaceState(null, "", location.pathname + location.search);
@@ -1648,6 +1648,85 @@
       }
     }
 
+    // 공유 링크(#data=...)로 받은 시간표는 다른 사람이 만든 데이터이므로 형식이 맞는 항목만 받는다
+    function sanitizeSharedSchedule(list) {
+      if (!Array.isArray(list)) return [];
+      const CATS = ["수업 시작", "수업 종료", "예비종", "점심시간", "조·종례", "기타"];
+      const clean = v => String(v == null ? "" : v).replace(/[<>"'&`]/g, "").trim();
+      return list.slice(0, 100).filter(it => it && typeof it === "object"
+          && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(it.time))).map(it => ({
+        time: String(it.time),
+        category: CATS.includes(it.category) ? it.category : "기타",
+        name: clean(it.name).slice(0, 60) || "타종",
+        melody: clean(it.melody).slice(0, 200) || "westminster",
+        duration: Math.max(0, Math.min(3600, parseInt(it.duration) || 0)),
+        enabled: it.enabled !== false
+      }));
+    }
+
+    // 「설정 링크 복사」: 현재 프리셋의 시간표를 담은 링크(#data=...)를 클립보드에 복사한다.
+    // 이 링크를 열면 loadConfig()가 시간표를 현재 프리셋에 적용한다.
+    function buildShareLink() {
+      const json = JSON.stringify(currentSchedule());
+      const b64 = btoa(unescape(encodeURIComponent(json)));
+      return location.href.split("#")[0] + "#data=" + b64;
+    }
+
+    async function copyShareLink() {
+      let link;
+      try { link = buildShareLink(); } catch (e) { alert("링크를 만들지 못했습니다."); return; }
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(link);
+          copied = true;
+        }
+      } catch (e) {}
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = link;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand("copy");
+          ta.remove();
+        } catch (e) {}
+      }
+      if (copied) {
+        showToast("설정 링크를 복사했습니다. 다른 기기에서 이 링크를 열면 시간표가 적용됩니다.");
+      } else {
+        prompt("아래 링크를 길게 눌러(또는 Ctrl+C) 복사하세요.", link);
+      }
+    }
+
+    // 음량·자동 타종·주말 음소거는 이 브라우저에 따로 저장한다
+    const PREFS_KEY = "school_bell_web_prefs";
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(PREFS_KEY);
+        if (!raw) return;
+        const pr = JSON.parse(raw) || {};
+        const vol = parseInt(pr.volume);
+        if (vol >= 10 && vol <= 100) {
+          document.getElementById('rngVolume').value = vol;
+          document.getElementById('volText').textContent = vol + "%";
+        }
+        if (typeof pr.master === "boolean") document.getElementById('chkMaster').checked = pr.master;
+        if (typeof pr.muteWeekend === "boolean") document.getElementById('chkMuteWeekend').checked = pr.muteWeekend;
+      } catch (e) {}
+    }
+    function savePrefs() {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify({
+          volume: parseInt(document.getElementById('rngVolume').value) || 85,
+          master: document.getElementById('chkMaster').checked,
+          muteWeekend: document.getElementById('chkMuteWeekend').checked
+        }));
+      } catch (e) {}
+    }
+
     function exportJSON() {
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentSchedule(), null, 2));
       const a = document.createElement("a");
@@ -1678,7 +1757,10 @@
 
     document.getElementById('rngVolume').oninput = e => {
       document.getElementById('volText').textContent = e.target.value + "%";
+      savePrefs();
     };
+    document.getElementById('chkMaster').addEventListener('change', savePrefs);
+    document.getElementById('chkMuteWeekend').addEventListener('change', savePrefs);
 
     // 화면 꺼짐 방지 (Wake Lock API)
     let wakeLock = null;
@@ -1708,6 +1790,7 @@
     });
 
     // 초기화
+    loadPrefs();
     loadConfig();
     refreshMelodySelects();
     renderTable();
